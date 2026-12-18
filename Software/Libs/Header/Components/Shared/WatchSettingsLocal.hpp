@@ -23,7 +23,7 @@
 struct WatchSettingsLocal {
 
     /// Settings version.
-    static constexpr uint8_t kVersion = 7;
+    static constexpr uint8_t kVersion = 8;
 
     /**
      * @brief GPS power mode enumeration.
@@ -263,6 +263,14 @@ struct WatchSettingsLocal {
 
     // Version 6 added vibro.level.
 
+    // Added in version 8
+    /// Seconds a phone notification stays on screen before the watch goes back
+    /// to what it showed, unless a button is pressed first. Calls are not timed
+    /// out. One of kNotifTimesS. Switched on the watch, in Settings > Phone.
+    static constexpr uint8_t kNotifTimesS[] = { 5, 10, 15 };
+    static constexpr uint8_t kNotifTimeCount = sizeof(kNotifTimesS) / sizeof(kNotifTimesS[0]);
+    uint8_t notifTimeS = kNotifTimesS[0];
+
     /**
      * @brief Equality operator to compare two local settings configurations.
      * @param other The other SettingsLocal object to compare.
@@ -280,7 +288,8 @@ struct WatchSettingsLocal {
                 watchfaceAppId == other.watchfaceAppId &&
                 backlight == other.backlight &&
                 sleep == other.sleep &&
-                developerMode == other.developerMode);
+                developerMode == other.developerMode &&
+                notifTimeS == other.notifTimeS);
     }
 
     /**
