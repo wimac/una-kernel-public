@@ -1,5 +1,7 @@
-// The time zone in local_settings.json: written by name, read back as the same
-// zone, and Auto for anything that names no zone in the table.
+// local_settings.json. The time zone: written by name, read back as the same
+// zone, and Auto for anything that names no zone in the table. The phone
+// notification time: read back as written, and the default for a file from
+// before version 8 or a time the menu does not offer.
 
 #include "Settings/SettingsLocalManager.hpp"
 
@@ -13,7 +15,7 @@
 
 namespace {
 
-class SettingsLocalTimeZone : public ::testing::Test {
+class SettingsLocalFile : public ::testing::Test {
 protected:
     void SetUp() override
     {
@@ -24,7 +26,10 @@ protected:
 
     static Settings::LocalManager &manager() { return Settings::LocalManager::GetInstance(); }
     static std::string &file() { return FS::FakeVolume::files[SETTINGS_LOCAL_FILE_FULL_PATH]; }
+};
 
+class SettingsLocalTimeZone : public SettingsLocalFile {
+protected:
     // The zone after loading a file with this text, starting from Sydney so
     // that Auto is the file's doing.
     static int16_t zoneLoadedFrom(const std::string &json)
@@ -35,6 +40,21 @@ protected:
         file() = json;
         EXPECT_TRUE(manager().load());
         return manager().getSettings().clock.timeZone;
+    }
+};
+
+class SettingsLocalNotifTime : public SettingsLocalFile {
+protected:
+    // The time after loading a file with this text, starting from the
+    // longest time so that the default is the file's doing.
+    static uint8_t notifTimeLoadedFrom(const std::string &json)
+    {
+        WatchSettingsLocal s = manager().getSettings();
+        s.notifTimeS = WatchSettingsLocal::kNotifTimesS[WatchSettingsLocal::kNotifTimeCount - 1];
+        EXPECT_TRUE(manager().saveSettings(s));
+        file() = json;
+        EXPECT_TRUE(manager().load());
+        return manager().getSettings().notifTimeS;
     }
 };
 
@@ -99,4 +119,42 @@ TEST_F(SettingsLocalTimeZone, AnythingElseIsAuto)
     EXPECT_EQ(zoneLoadedFrom(R"({"version":6,"clock":{"timeZone":""}})"), TimeZoneTable::kAuto);
     EXPECT_EQ(zoneLoadedFrom(R"({"version":6,"clock":{"timeZone":"Mars/Olympus_Mons"}})"), TimeZoneTable::kAuto);
     EXPECT_EQ(zoneLoadedFrom(R"({"version":6,"clock":{"timeZone":3}})"), TimeZoneTable::kAuto);
+}
+
+TEST_F(SettingsLocalNotifTime, DefaultIsTheShortest)
+{
+    EXPECT_EQ(manager().getSettings().notifTimeS, WatchSettingsLocal::kNotifTimesS[0]);
+    EXPECT_NE(file().find("\"notifTime\":5"), std::string::npos) << file();
+}
+
+TEST_F(SettingsLocalNotifTime, EveryTimeSurvivesARestart)
+{
+    for (uint8_t t : WatchSettingsLocal::kNotifTimesS) {
+        WatchSettingsLocal s = manager().getSettings();
+        s.notifTimeS = t;
+        ASSERT_TRUE(manager().saveSettings(s)) << +t;
+
+        const std::string saved = file();
+        manager().setDefault();
+        file() = saved;
+        ASSERT_TRUE(manager().load()) << +t;
+        EXPECT_EQ(manager().getSettings().notifTimeS, t);
+    }
+}
+
+// Written by 1.9.0, before version 8.
+TEST_F(SettingsLocalNotifTime, FileWithoutATimeIsTheDefault)
+{
+    EXPECT_EQ(notifTimeLoadedFrom(R"({"version":7,"developerMode":true})"),
+              WatchSettingsLocal::kNotifTimesS[0]);
+    EXPECT_TRUE(manager().getSettings().developerMode);
+}
+
+TEST_F(SettingsLocalNotifTime, ATimeTheMenuDoesNotOfferIsTheDefault)
+{
+    for (const char *json : {R"({"version":8,"notifTime":0})",
+                             R"({"version":8,"notifTime":7})",
+                             R"({"version":8,"notifTime":261})"}) {
+        EXPECT_EQ(notifTimeLoadedFrom(json), WatchSettingsLocal::kNotifTimesS[0]) << json;
+    }
 }
